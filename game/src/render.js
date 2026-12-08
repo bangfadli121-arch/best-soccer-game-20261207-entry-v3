@@ -47,24 +47,44 @@ function mergeParts(parts) {
 const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.02 });
 const limbMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.0 });
 
-function bodyGeometry(kit, skin) {
+const HAIRS = [0x141414, 0x3b2a1a, 0x0a0a0a, 0x6b4a2a, 0x777777, 0x2a1a0e];
+function bodyGeometry(kit, skin, hair) {
+  const parts = [
+    { geom: new THREE.CylinderGeometry(0.07, 0.08, 0.16, 10), x: 0, y: 1.63, z: 0, color: skin }, // leher
+    { geom: new THREE.SphereGeometry(0.16, 16, 12), x: 0, y: 1.8, z: 0, color: skin }, // kepala: jauh lebih kecil (dulu r 0.27)
+    { geom: new THREE.BoxGeometry(0.64, 0.72, 0.4), x: 0, y: 1.1, z: 0, color: kit.jersey }, // torso
+    { geom: new THREE.BoxGeometry(0.66, 0.09, 0.42), x: 0, y: 1.3, z: 0, color: 0xffffff }, // garis dada
+    { geom: new THREE.BoxGeometry(0.24, 0.05, 0.1), x: 0, y: 1.47, z: 0.2, color: 0xffffff }, // kerah
+    { geom: new THREE.BoxGeometry(0.58, 0.32, 0.38), x: 0, y: 0.6, z: 0, color: kit.shorts }, // celana
+  ];
+  for (const sx of [-0.33, 0.33]) parts.push({ geom: new THREE.SphereGeometry(0.13, 12, 10), x: sx, y: 1.44, z: 0, color: kit.jersey }); // bahu bulat
+  const hairGeo = new THREE.SphereGeometry(0.168, 16, 10, 0, Math.PI * 2, 0, 1.85); // tempurung rambut
+  hairGeo.scale(1, 0.85, 1);
+  parts.push({ geom: hairGeo, x: 0, y: 1.81, z: -0.01, color: hair });
+  return mergeParts(parts);
+}
+// Paha (pivot di pinggul, y lokal 0 = pinggul) + betis (pivot di lutut, y -0.3 dari pinggul).
+function thighGeometry(kit) {
   return mergeParts([
-    { geom: new THREE.SphereGeometry(0.27, 18, 14), x: 0, y: 1.68, z: 0, color: skin },
-    { geom: new THREE.BoxGeometry(0.68, 0.78, 0.42), x: 0, y: 1.12, z: 0, color: kit.jersey },
-    { geom: new THREE.BoxGeometry(0.7, 0.1, 0.44), x: 0, y: 0.78, z: 0, color: 0xffffff }, // garis dada
-    { geom: new THREE.BoxGeometry(0.62, 0.34, 0.4), x: 0, y: 0.6, z: 0, color: kit.shorts },
+    { geom: new THREE.CylinderGeometry(0.1, 0.085, 0.3, 10), x: 0, y: -0.15, z: 0, color: kit.shorts },
   ]);
 }
-function legGeometry(kit) {
+function shinGeometry(kit) {
   return mergeParts([
-    { geom: new THREE.CylinderGeometry(0.095, 0.08, 0.52, 10), x: 0, y: -0.28, z: 0, color: kit.socks },
-    { geom: new THREE.BoxGeometry(0.17, 0.11, 0.32), x: 0, y: -0.56, z: 0.07, color: 0x141414 },
+    { geom: new THREE.CylinderGeometry(0.08, 0.062, 0.28, 10), x: 0, y: -0.14, z: 0, color: kit.socks },
+    { geom: new THREE.BoxGeometry(0.16, 0.1, 0.3), x: 0, y: -0.26, z: 0.05, color: 0x141414 },
   ]);
 }
-function armGeometry(kit, skin) {
+function upperArmGeometry(kit) {
   return mergeParts([
-    { geom: new THREE.CylinderGeometry(0.07, 0.06, 0.46, 8), x: 0, y: -0.24, z: 0, color: kit.jersey },
-    { geom: new THREE.SphereGeometry(0.075, 10, 8), x: 0, y: -0.5, z: 0, color: skin },
+    { geom: new THREE.CylinderGeometry(0.07, 0.06, 0.26, 8), x: 0, y: -0.13, z: 0, color: kit.jersey },
+    { geom: new THREE.CylinderGeometry(0.075, 0.075, 0.07, 8), x: 0, y: -0.24, z: 0, color: kit.jersey }, // manset lengan
+  ]);
+}
+function forearmGeometry(kit, skin) {
+  return mergeParts([
+    { geom: new THREE.CylinderGeometry(0.055, 0.048, 0.24, 8), x: 0, y: -0.12, z: 0, color: skin },
+    { geom: new THREE.SphereGeometry(0.065, 10, 8), x: 0, y: -0.26, z: 0, color: skin },
   ]);
 }
 
@@ -113,9 +133,10 @@ export function createRenderer(canvas) {
   }
 
   // ---- lapangan ----
+  const grassTex = makeGrassTexture();
   const grass = new THREE.Mesh(
     new THREE.PlaneGeometry(86, 58),
-    new THREE.MeshStandardMaterial({ map: makeGrassTexture(), roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ map: grassTex, bumpMap: grassTex, bumpScale: 0.04, roughness: 0.95 }),
   );
   grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true;
   scene.add(grass);
@@ -160,7 +181,7 @@ export function createRenderer(canvas) {
   const crowdBodyMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
   const crowdHeadMat = new THREE.MeshStandardMaterial({ roughness: 0.7 });
   const crowdSpots = [];
-  const palette = [0xe74c3c, 0x3498db, 0xf1c40f, 0xffffff, 0x9b59b6, 0x1abc9c, 0xe67e22, 0xecf0f1, 0x2ecc71, 0xfd79a8];
+  const palette = [0xe74c3c, 0x3498db, 0xf1c40f, 0xffffff, 0x9b59b6, 0x1abc9c, 0xe67e22, 0xecf0f1, 0x2ecc71, 0xfd79a8, 0xff6b6b, 0x4ecdc4, 0xffe66d, 0xa29bfe, 0x00b894, 0xe17055, 0x6c5ce7, 0x00cec9, 0xfdcb6e, 0xdfe6e9, 0x636e72, 0x55efc4, 0x81ecec, 0x74b9ff];
   function stand(cx, cz, w, ry) {
     const g = new THREE.Group();
     // langkah menjauh dari lapangan: baris makin tinggi makin jauh (lokal z negatif)
@@ -172,7 +193,7 @@ export function createRenderer(canvas) {
       for (let k = 0; k < rowN; k++) {
         if (Math.random() < 0.14) continue;
         const lx = -w / 2 + 0.6 + k * 1.05;
-        crowdSpots.push({ lx, ly: 1.2 + i * 1.2 + 0.42, lz: -i * 2.6, ry, cx, cz, ph: Math.random() * 6.28 });
+        crowdSpots.push({ lx, ly: 1.2 + i * 1.2 + 0.42, lz: -i * 2.6, ry, cx, cz, ph: Math.random() * 6.28, sx: 0.92 + Math.random() * 0.16, sy: 0.85 + Math.random() * 0.33, wave: Math.random() < 0.16, flag: Math.random() < 0.06 });
       }
     }
     const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, 0.6), concrete);
@@ -200,11 +221,11 @@ export function createRenderer(canvas) {
     const col = new THREE.Color();
     crowdSpots.forEach((s, i) => {
       e.set(0, s.ry, 0); q.setFromEuler(e);
-      m.compose(new THREE.Vector3(s.wx, s.wy, s.wz), q, new THREE.Vector3(1, 1, 1));
+      m.compose(new THREE.Vector3(s.wx, s.wy, s.wz), q, new THREE.Vector3(s.sx, s.sy, s.sx));
       crowdBodies.setMatrixAt(i, m);
       col.setHex(palette[(Math.random() * palette.length) | 0]);
       crowdBodies.setColorAt(i, col);
-      m.compose(new THREE.Vector3(s.wx, s.wy + 0.62, s.wz), q, new THREE.Vector3(1, 1, 1));
+      m.compose(new THREE.Vector3(s.wx, s.wy + 0.62 * s.sy, s.wz), q, new THREE.Vector3(s.sx, s.sy, s.sx));
       crowdHeads.setMatrixAt(i, m);
       col.setHex(SKINS[(Math.random() * 3) | 0]);
       crowdHeads.setColorAt(i, col);
@@ -213,6 +234,52 @@ export function createRenderer(canvas) {
     crowdHeads.instanceMatrix.needsUpdate = true;
   }
   scene.add(crowdBodies); scene.add(crowdHeads);
+
+  // ---- lengan terangkat + bendera (sebagian penonton, biar tidak seragam) ----
+  const armSpots = [];
+  const flagSpots = [];
+  crowdSpots.forEach((s) => {
+    if (s.wave) for (const side of [-1, 1]) armSpots.push({ ...s, side });
+    if (s.flag) flagSpots.push(s);
+  });
+  const crowdArms = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.05, 0.28, 3, 6), crowdBodyMat, Math.max(1, armSpots.length));
+  const crowdSticks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 6), new THREE.MeshStandardMaterial({ color: 0x8a6d3b, roughness: 0.9 }), Math.max(1, flagSpots.length));
+  const crowdFlags = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.55, 0.35), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85 }), Math.max(1, flagSpots.length));
+  const FLAG_COLORS = [0xd7263d, 0x2563d8, 0xffd94d, 0xffffff];
+  {
+    const col = new THREE.Color();
+    armSpots.forEach((s, i) => { col.setHex(palette[(Math.random() * palette.length) | 0]); crowdArms.setColorAt(i, col); });
+    flagSpots.forEach((s, i) => { col.setHex(FLAG_COLORS[i % FLAG_COLORS.length]); crowdFlags.setColorAt(i, col); });
+  }
+  const crowdWaveDy = (s, time) => Math.max(0, Math.sin(time * 5 - s.wx * 0.25 - s.wz * 0.2)) * 0.5;
+  function updateCrowdExtras(time, celebrate) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), qz = new THREE.Quaternion();
+    const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+    const v = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+    armSpots.forEach((s, i) => {
+      const dy = celebrate ? crowdWaveDy(s, time) : 0;
+      qy.setFromAxisAngle(Y, s.ry); qz.setFromAxisAngle(Z, s.side * 0.85);
+      q.copy(qy).multiply(qz);
+      v.set(s.wx + s.side * 0.24 * s.sx * Math.cos(s.ry), s.wy + 0.52 * s.sy + dy, s.wz - s.side * 0.24 * s.sx * Math.sin(s.ry));
+      m.compose(v, q, sc);
+      crowdArms.setMatrixAt(i, m);
+    });
+    flagSpots.forEach((s, i) => {
+      const dy = celebrate ? crowdWaveDy(s, time) : 0;
+      q.setFromEuler(new THREE.Euler(0, s.ry, 0));
+      v.set(s.wx, s.wy + 0.75 * s.sy + dy, s.wz);
+      m.compose(v, q, sc);
+      crowdSticks.setMatrixAt(i, m);
+      v.set(s.wx + 0.28 * Math.cos(s.ry), s.wy + 1.05 * s.sy + dy, s.wz - 0.28 * Math.sin(s.ry));
+      m.compose(v, q, sc);
+      crowdFlags.setMatrixAt(i, m);
+    });
+    crowdArms.instanceMatrix.needsUpdate = true;
+    crowdSticks.instanceMatrix.needsUpdate = true;
+    crowdFlags.instanceMatrix.needsUpdate = true;
+  }
+  updateCrowdExtras(0, false);
+  scene.add(crowdArms); scene.add(crowdSticks); scene.add(crowdFlags);
 
   // ---- papan iklan LED ----
   const ads = [
@@ -335,8 +402,10 @@ export function createRenderer(canvas) {
   }
   const playerObjs = [];
   const bodyGeoCache = {};
-  const legGeoCache = {};
-  const armGeoCache = {};
+  const thighGeoCache = {};
+  const shinGeoCache = {};
+  const upperArmGeoCache = {};
+  const forearmGeoCache = {};
   function kitOf(p) { return p.role === 'GK' ? GK_KIT : TEAM[p.team]; }
   for (let i = 0; i < 10; i++) {
     const team = i < 5 ? 0 : 1;
@@ -344,23 +413,43 @@ export function createRenderer(canvas) {
     const role = ['GK', 'DF', 'DF', 'FW', 'FW'][idx];
     const kit = role === 'GK' ? GK_KIT : TEAM[team];
     const skin = SKINS[(i * 7 + 1) % 3];
-    const bk = `${team}-${role}-${skin}`;
-    if (!bodyGeoCache[bk]) bodyGeoCache[bk] = bodyGeometry(kit, skin);
+    const hair = HAIRS[(i * 3 + 2) % HAIRS.length];
+    const bk = `${team}-${role}-${skin}-${hair}`;
+    if (!bodyGeoCache[bk]) bodyGeoCache[bk] = bodyGeometry(kit, skin, hair);
     const lk = `${team}-${role}`;
-    if (!legGeoCache[lk]) legGeoCache[lk] = legGeometry(kit);
-    if (!armGeoCache[lk]) armGeoCache[lk] = armGeometry(kit, skin);
+    if (!thighGeoCache[lk]) thighGeoCache[lk] = thighGeometry(kit);
+    if (!shinGeoCache[lk]) shinGeoCache[lk] = shinGeometry(kit);
+    if (!upperArmGeoCache[lk]) upperArmGeoCache[lk] = upperArmGeometry(kit);
+    if (!forearmGeoCache[lk]) forearmGeoCache[lk] = forearmGeometry(kit, skin);
     const grp = new THREE.Group();
+    grp.scale.y = 0.97 + ((i * 13) % 7) * 0.01; // variasi tinggi 0.97-1.03
     const body = new THREE.Mesh(bodyGeoCache[bk], bodyMat);
     body.castShadow = true;
     grp.add(body);
-    const legL = new THREE.Mesh(legGeoCache[lk], limbMat);
-    legL.position.set(-0.17, 0.62, 0); legL.castShadow = true; grp.add(legL);
-    const legR = new THREE.Mesh(legGeoCache[lk], limbMat);
-    legR.position.set(0.17, 0.62, 0); legR.castShadow = true; grp.add(legR);
-    const armL = new THREE.Mesh(armGeoCache[lk], limbMat);
-    armL.position.set(-0.4, 1.44, 0); grp.add(armL);
-    const armR = new THREE.Mesh(armGeoCache[lk], limbMat);
-    armR.position.set(0.4, 1.44, 0); grp.add(armR);
+    const mkLeg = (lx) => {
+      const thigh = new THREE.Group();
+      thigh.position.set(lx, 0.62, 0);
+      const tm = new THREE.Mesh(thighGeoCache[lk], limbMat);
+      tm.castShadow = true; thigh.add(tm);
+      const shin = new THREE.Group();
+      shin.position.y = -0.3; thigh.add(shin);
+      const sm = new THREE.Mesh(shinGeoCache[lk], limbMat);
+      sm.castShadow = true; shin.add(sm);
+      grp.add(thigh);
+      return { thigh, shin };
+    };
+    const legL = mkLeg(-0.15), legR = mkLeg(0.15);
+    const mkArm = (ax) => {
+      const arm = new THREE.Group();
+      arm.position.set(ax, 1.42, 0);
+      arm.add(new THREE.Mesh(upperArmGeoCache[lk], limbMat));
+      const fore = new THREE.Group();
+      fore.position.y = -0.26; fore.rotation.x = -0.5; arm.add(fore); // siku sedikit menekuk
+      fore.add(new THREE.Mesh(forearmGeoCache[lk], limbMat));
+      grp.add(arm);
+      return { arm, fore };
+    };
+    const armL = mkArm(-0.4), armR = mkArm(0.4);
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.5, 0.66, 28),
       new THREE.MeshBasicMaterial({ color: TEAM[team].ring, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
@@ -368,13 +457,13 @@ export function createRenderer(canvas) {
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04;
     grp.add(ring);
     const numSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: numberTex(idx + 1, team), transparent: true, depthWrite: false }));
-    numSpr.scale.set(0.66, 0.66, 1); numSpr.position.y = 2.25;
+    numSpr.scale.set(0.66, 0.66, 1); numSpr.position.y = 2.08;
     grp.add(numSpr);
     const marker = new THREE.Mesh(
       new THREE.ConeGeometry(0.22, 0.5, 4),
       new THREE.MeshBasicMaterial({ color: 0xffffff }),
     );
-    marker.position.y = 2.75; marker.rotation.x = Math.PI; marker.visible = false;
+    marker.position.y = 2.5; marker.rotation.x = Math.PI; marker.visible = false;
     grp.add(marker);
     const blob = new THREE.Mesh(
       new THREE.PlaneGeometry(1.5, 1.5),
@@ -383,7 +472,7 @@ export function createRenderer(canvas) {
     blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03;
     grp.add(blob);
     scene.add(grp);
-    playerObjs.push({ grp, legL, legR, armL, armR, ring, marker, numSpr });
+    playerObjs.push({ grp, thighL: legL.thigh, shinL: legL.shin, thighR: legR.thigh, shinR: legR.shin, armL: armL.arm, foreL: armL.fore, armR: armR.arm, foreR: armR.fore, ring, marker, numSpr });
   }
 
   // ---- confetti ----
@@ -467,7 +556,9 @@ export function createRenderer(canvas) {
       o.grp.rotation.y = Math.atan2(p.fx, p.fz);
       const run = Math.min(1, p.speed / 7);
       const swing = Math.sin(p.anim * 2.2) * 0.85 * run;
-      o.legL.rotation.x = swing; o.legR.rotation.x = -swing;
+      o.thighL.rotation.x = swing; o.thighR.rotation.x = -swing;
+      o.shinL.rotation.x = Math.max(0, -swing) * 1.15; // lutut menekuk saat kaki maju
+      o.shinR.rotation.x = Math.max(0, swing) * 1.15;
       o.armL.rotation.x = -swing * 0.8; o.armR.rotation.x = swing * 0.8;
       // lompat kecil saat selebrasi
       if (state.phase === 'celebrate' && state.goalEvent) {
@@ -479,7 +570,7 @@ export function createRenderer(canvas) {
         o.grp.position.y = 0;
       }
       o.marker.visible = !!p.controlled && state.phase === 'play';
-      if (o.marker.visible) o.marker.position.y = 2.75 + Math.sin(time * 4) * 0.12;
+      if (o.marker.visible) o.marker.position.y = 2.5 + Math.sin(time * 4) * 0.12;
       o.ring.material.opacity = p.controlled ? 0.95 : 0.5;
       if (p.controlled) o.ring.material.color.setHex(0xffffff);
       else o.ring.material.color.setHex(TEAM[p.team].ring);
@@ -503,23 +594,24 @@ export function createRenderer(canvas) {
       if (confT > 4.5) confetti.visible = false;
     }
 
-    // gelombang penonton saat gol
+    // gelombang penonton saat gol (ikut skala per-penonton + lengan/bendera ikut lompat)
     if (state.phase === 'celebrate') {
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
       const v = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
       for (let i = 0; i < crowdSpots.length; i++) {
         const s = crowdSpots[i];
-        const dy = Math.max(0, Math.sin(time * 5 - s.wx * 0.25 - s.wz * 0.2)) * 0.5;
+        const dy = crowdWaveDy(s, time);
         e.set(0, s.ry, 0); q.setFromEuler(e);
         v.set(s.wx, s.wy + dy, s.wz);
-        m.compose(v, q, sc);
+        m.compose(v, q, new THREE.Vector3(s.sx, s.sy, s.sx));
         crowdBodies.setMatrixAt(i, m);
-        v.y = s.wy + 0.62 + dy;
-        m.compose(v, q, sc);
+        v.y = s.wy + 0.62 * s.sy + dy;
+        m.compose(v, q, new THREE.Vector3(s.sx, s.sy, s.sx));
         crowdHeads.setMatrixAt(i, m);
       }
       crowdBodies.instanceMatrix.needsUpdate = true;
       crowdHeads.instanceMatrix.needsUpdate = true;
+      updateCrowdExtras(time, true);
     }
 
     drawScoreboard(state.score, state.clock, state.phase);
