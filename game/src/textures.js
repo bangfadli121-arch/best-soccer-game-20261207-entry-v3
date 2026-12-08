@@ -33,18 +33,34 @@ export function makeGrassTexture() {
     g.fillStyle = i % 2 ? '#2a7430' : '#35943c';
     g.fillRect((i * 1024) / bands, 0, 1024 / bands, 1024);
   }
-  // noise halus
-  for (let i = 0; i < 9000; i++) {
-    const v = r();
-    g.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,40,0,0.06)';
-    g.fillRect(r() * 1024, r() * 1024, 2 + r() * 3, 2 + r() * 3);
+  // mottling skala besar: bercak lembut terang/gelap supaya hijau tidak flat
+  for (let i = 0; i < 26; i++) {
+    const mx = r() * 1024, my = r() * 1024, mr = 60 + r() * 110;
+    const mg = g.createRadialGradient(mx, my, 4, mx, my, mr);
+    const light = r() > 0.5;
+    mg.addColorStop(0, light ? 'rgba(126,208,122,0.07)' : 'rgba(10,61,10,0.08)');
+    mg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = mg; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.fill();
   }
-  // guratan rumput arah strip
-  g.globalAlpha = 0.08;
-  for (let i = 0; i < 2600; i++) {
-    g.strokeStyle = r() > 0.5 ? '#7ed07a' : '#1d5c22';
+  // noise halus (2x lipat)
+  for (let i = 0; i < 18000; i++) {
+    const v = r();
+    g.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,40,0,0.08)';
+    g.fillRect(r() * 1024, r() * 1024, 1 + r() * 3, 1 + r() * 3);
+  }
+  // guratan rumput arah strip (2.7x lipat, variasi warna lebih lebar)
+  g.globalAlpha = 0.1;
+  const bladeCols = ['#7ed07a', '#1d5c22', '#6fbf6a', '#4caf50'];
+  for (let i = 0; i < 7000; i++) {
+    g.strokeStyle = bladeCols[(r() * bladeCols.length) | 0];
     const x = r() * 1024, y = r() * 1024;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 4, y + 6 + r() * 10); g.stroke();
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 4, y + 4 + r() * 10); g.stroke();
+  }
+  // bilah rumput pendek acak (titik terang/gelap 1-2px, kebaca dari dekat)
+  g.globalAlpha = 0.16;
+  for (let i = 0; i < 5000; i++) {
+    g.fillStyle = r() > 0.5 ? '#8fd68a' : '#14501c';
+    g.fillRect(r() * 1024, r() * 1024, 1.5, 2 + r() * 3);
   }
   g.globalAlpha = 1;
   // patch aus: mulut gawang (kiri/kanan tengah) + titik tengah
