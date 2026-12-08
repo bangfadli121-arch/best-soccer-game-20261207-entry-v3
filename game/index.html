@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>FLOODLIGHT DERBY — Stadion Malam 5v5</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #070b18; font-family: Arial, Helvetica, sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #vignette { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 58%, rgba(0,0,10,0.42) 100%); }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* HUD atas: papan skor siaran TV */
+  #hud { position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: stretch; gap: 0; z-index: 5; user-select: none;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.55); border-radius: 10px; overflow: hidden; }
+  #hud .team { display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+    font-weight: 900; font-size: 17px; letter-spacing: 0.5px; color: #fff; }
+  #hud .home { background: linear-gradient(180deg, #e0313a, #a3121b); }
+  #hud .away { background: linear-gradient(180deg, #2b6fe0, #163f8f); }
+  #hud .mid { background: #0d1526; color: #fff; display: flex; align-items: center; gap: 10px; padding: 6px 16px; }
+  #hud .score { font-size: 26px; font-weight: 900; }
+  #hud .score b { color: #ffd94d; }
+  #hud .clock { font-size: 15px; font-weight: 800; color: #9db8ff; min-width: 52px; text-align: center; }
+  #hud .live { font-size: 10px; font-weight: 900; letter-spacing: 1px; color: #ff5a5a; }
+  #hud .live::before { content: "● "; }
+  #title-tag { position: fixed; top: 16px; left: 16px; z-index: 5; color: #ffd94d;
+    font-weight: 900; font-size: 13px; letter-spacing: 2px; text-shadow: 0 2px 8px rgba(0,0,0,0.8); user-select: none; }
+  #title-tag small { display: block; color: #cdd8ff; font-weight: 700; font-size: 10px; letter-spacing: 3px; margin-top: 2px; }
+
+  #hints { position: fixed; left: 16px; bottom: 14px; z-index: 5; color: rgba(255,255,255,0.85);
+    font-size: 12px; font-weight: 700; text-shadow: 0 1px 4px rgba(0,0,0,0.9); user-select: none; line-height: 1.7; }
+  #hints b { color: #ffd94d; }
+
+  /* Banner gol */
+  #goal-banner { position: fixed; top: 34%; left: 50%; transform: translate(-50%, -50%) scale(0.7);
+    z-index: 8; font-size: 84px; font-weight: 900; font-style: italic; color: #fff;
+    text-shadow: 0 0 24px rgba(255,217,77,0.9), 0 6px 0 rgba(0,0,0,0.35);
+    opacity: 0; pointer-events: none; transition: opacity 0.18s, transform 0.18s; letter-spacing: 2px; }
+  #goal-banner span { display: block; text-align: center; font-size: 30px; font-style: normal; color: #ffd94d; letter-spacing: 6px; }
+  #goal-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  /* Layar judul */
+  #title-screen { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px; color: #fff; text-align: center;
+    background: linear-gradient(180deg, rgba(4,8,20,0.25) 0%, rgba(4,8,20,0.72) 78%); }
+  #title-screen h1 { margin: 0; font-size: 64px; font-weight: 900; font-style: italic; letter-spacing: 2px;
+    text-shadow: 0 0 30px rgba(255,217,77,0.55), 0 4px 0 rgba(0,0,0,0.4); }
+  #title-screen h1 em { color: #ffd94d; font-style: italic; }
+  #title-screen p { margin: 0; font-size: 17px; font-weight: 700; color: #cdd8ff; }
+  #title-screen .versus { font-size: 22px; font-weight: 900; }
+  #title-screen .versus b:first-child { color: #ff6b6b; }
+  #title-screen .versus b:last-child { color: #6ba8ff; }
+  #play-btn { margin-top: 8px; padding: 14px 44px; font-size: 19px; font-weight: 900; letter-spacing: 1px;
+    color: #111; background: linear-gradient(180deg, #ffe27a, #ffc93d); border: 0; border-radius: 999px;
+    cursor: pointer; box-shadow: 0 8px 30px rgba(255,201,61,0.45); }
+  #play-btn:hover { filter: brightness(1.08); }
+  #title-screen .keys { font-size: 13px; color: rgba(255,255,255,0.75); line-height: 1.9; }
+  #title-screen .keys b { color: #ffd94d; }
+
+  /* Full-time */
+  #fulltime { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center;
+    background: rgba(4,8,20,0.55); }
+  #fulltime.show { display: flex; }
+  #fulltime .card { background: linear-gradient(180deg, #101a33, #0a1230); border: 1px solid rgba(255,217,77,0.5);
+    border-radius: 16px; padding: 28px 40px; text-align: center; color: #fff; box-shadow: 0 20px 60px rgba(0,0,0,0.6); min-width: 420px; }
+  #fulltime h2 { margin: 0 0 4px; font-size: 15px; letter-spacing: 5px; color: #ffd94d; }
+  #fulltime .big { font-size: 54px; font-weight: 900; margin: 6px 0 2px; }
+  #fulltime .teams { font-weight: 800; color: #9db8ff; font-size: 14px; margin-bottom: 16px; }
+  #fulltime table { margin: 0 auto 16px; border-collapse: collapse; font-size: 15px; }
+  #fulltime td { padding: 5px 18px; }
+  #fulltime td:first-child { color: #9db8ff; text-align: right; }
+  #fulltime td:last-child { font-weight: 900; }
+  #fulltime .scorers { font-size: 13px; color: #cdd8ff; margin-bottom: 18px; line-height: 1.7; }
+  #restart-btn { padding: 11px 30px; font-size: 15px; font-weight: 900; color: #111;
+    background: linear-gradient(180deg, #ffe27a, #ffc93d); border: 0; border-radius: 999px; cursor: pointer; }
+
+  #pause { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center;
+    background: rgba(4,8,20,0.5); color: #fff; font-size: 40px; font-weight: 900; letter-spacing: 4px; }
+  #pause.show { display: flex; }
+  #loading { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    background: #070b18; color: #ffd94d; font-weight: 900; letter-spacing: 3px; font-size: 16px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="game" aria-label="FLOODLIGHT DERBY: pertandingan sepak bola 5 lawan 5 di stadion malam"></canvas>
+<div id="vignette"></div>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="title-tag">FLOODLIGHT DERBY<small>STADION MALAM • 5v5</small></div>
+<div id="hud">
+  <div class="team home">RIMBA FC</div>
+  <div class="mid"><span class="score"><b id="score-home">0</b> - <b id="score-away">0</b></span><span class="clock" id="clock">00:00</span><span class="live" id="phase-label">LIVE</span></div>
+  <div class="team away">GARUDA FC</div>
+</div>
+<div id="hints"><b>WASD / Panah</b> gerak &nbsp;•&nbsp; <b>Spasi / Klik</b> tendang &nbsp;•&nbsp; <b>Shift</b> sprint &nbsp;•&nbsp; <b>P</b> jeda &nbsp;•&nbsp; <b>R</b> ulang</div>
+<div id="goal-banner">GOOOL!<span>RIMBA FC</span></div>
+
+<div id="title-screen">
+  <h1>FLOODLIGHT <em>DERBY</em></h1>
+  <p>Derby malam di bawah lampu sorot — 2 menit, 5 lawan 5, siapa paling banyak gol.</p>
+  <div class="versus"><b>RIMBA FC</b> &nbsp;vs&nbsp; <b>GARUDA FC</b></div>
+  <button id="play-btn">▶ &nbsp;KICK-OFF</button>
+  <div class="keys"><b>WASD / Panah</b> gerak pemain terdekat bola &nbsp;•&nbsp; <b>Spasi / Klik</b> tendang ke gawang lawan<br><b>Shift</b> sprint &nbsp;•&nbsp; <b>P</b> jeda &nbsp;•&nbsp; <b>R</b> ulang pertandingan</div>
+</div>
+
+<div id="fulltime">
+  <div class="card">
+    <h2>FULL-TIME</h2>
+    <div class="big" id="ft-score">0 - 0</div>
+    <div class="teams">RIMBA FC vs GARUDA FC</div>
+    <table>
+      <tr><td>Tembakan</td><td id="ft-shots">0 - 0</td></tr>
+      <tr><td>Penguasaan bola</td><td id="ft-poss">50% - 50%</td></tr>
+    </table>
+    <div class="scorers" id="ft-scorers"></div>
+    <button id="restart-btn">MAIN LAGI (R)</button>
+  </div>
+</div>
+
+<div id="pause">JEDA</div>
+<div id="loading">MENYALAKAN LAMPU STADION…</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
