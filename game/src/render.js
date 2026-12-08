@@ -47,15 +47,68 @@ function mergeParts(parts) {
 const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.02 });
 const limbMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.0 });
 
+// Balok bertepi membulat (ExtrudeGeometry + bevel): pengganti BoxGeometry di
+// mana pun bentuk kotak mendominasi frame. Hasil terpusat di origin.
+function roundedBoxGeometry(w, h, d, r) {
+  const rr = Math.max(0.02, Math.min(r, h / 2 - 0.02, d / 2 - 0.02, w / 2 - 0.02));
+  const hw = (w - 2 * rr) / 2, hh = (h - 2 * rr) / 2;
+  const s = new THREE.Shape();
+  s.moveTo(-hw, -hh - rr);
+  s.lineTo(-hw, hh - rr); s.absarc(-hw, hh - rr, rr, Math.PI, Math.PI / 2, true);
+  s.lineTo(hw - rr, hh); s.absarc(hw - rr, hh - rr, rr, Math.PI / 2, 0, true);
+  s.lineTo(hw, -hh + rr); s.absarc(hw - rr, -hh + rr, rr, 0, -Math.PI / 2, true);
+  s.lineTo(-hw + rr, -hh); s.absarc(-hw + rr, -hh + rr, rr, -Math.PI / 2, Math.PI, true);
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth: d - 2 * rr, bevelEnabled: true, bevelThickness: rr, bevelSize: rr,
+    bevelSegments: 3, curveSegments: 10,
+  });
+  g.translate(0, 0, -(d - 2 * rr) / 2);
+  return g;
+}
+
+// Panel datar sudut membulat dengan UV 0..1 (pengganti PlaneGeometry papan iklan).
+function roundedRectPlane(w, h, r) {
+  const rr = Math.max(0.02, Math.min(r, w / 2 - 0.02, h / 2 - 0.02));
+  const hw = w / 2 - rr, hh = h / 2 - rr;
+  const s = new THREE.Shape();
+  s.moveTo(-hw, -hh - rr);
+  s.lineTo(-hw, hh - rr); s.absarc(-hw, hh - rr, rr, Math.PI, Math.PI / 2, true);
+  s.lineTo(hw - rr, hh); s.absarc(hw - rr, hh - rr, rr, Math.PI / 2, 0, true);
+  s.lineTo(hw, -hh + rr); s.absarc(hw - rr, -hh + rr, rr, 0, -Math.PI / 2, true);
+  s.lineTo(-hw + rr, -hh); s.absarc(-hw + rr, -hh + rr, rr, -Math.PI / 2, Math.PI, true);
+  const g = new THREE.ShapeGeometry(s, 10);
+  const pos = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(i, (pos.getX(i) + w / 2) / w, (pos.getY(i) + h / 2) / h);
+  }
+  return g;
+}
+
 const HAIRS = [0x141414, 0x3b2a1a, 0x0a0a0a, 0x6b4a2a, 0x777777, 0x2a1a0e];
 function bodyGeometry(kit, skin, hair) {
+  // Torso: profil lathe halus (pinggul -> pinggang -> dada -> bahu), dipipihkan
+  // di sumbu z supaya penampang elips seperti badan manusia — BUKAN kotak.
+  const prof = [
+    [0.30, 0.74], [0.335, 0.82], [0.315, 1.00], [0.30, 1.12],
+    [0.335, 1.30], [0.31, 1.42], [0.20, 1.47],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const torso = new THREE.LatheGeometry(prof, 22);
+  torso.scale(1, 1, 0.62);
+  // Band dada melengkung mengikuti torso (silinder pipih, bukan strip kotak).
+  const band = new THREE.CylinderGeometry(0.345, 0.335, 0.09, 22);
+  band.scale(1, 1, 0.62);
+  // Kerah: cincin torus di pangkal leher.
+  const collar = new THREE.TorusGeometry(0.13, 0.035, 10, 22);
+  // Celana: ellipsoid gepeng membulat (pinggul + paha atas), bukan balok.
+  const shorts = new THREE.SphereGeometry(0.30, 18, 12);
+  shorts.scale(1, 0.62, 0.72);
   const parts = [
     { geom: new THREE.CylinderGeometry(0.07, 0.08, 0.16, 10), x: 0, y: 1.63, z: 0, color: skin }, // leher
-    { geom: new THREE.SphereGeometry(0.16, 16, 12), x: 0, y: 1.8, z: 0, color: skin }, // kepala: jauh lebih kecil (dulu r 0.27)
-    { geom: new THREE.BoxGeometry(0.64, 0.72, 0.4), x: 0, y: 1.1, z: 0, color: kit.jersey }, // torso
-    { geom: new THREE.BoxGeometry(0.66, 0.09, 0.42), x: 0, y: 1.3, z: 0, color: 0xffffff }, // garis dada
-    { geom: new THREE.BoxGeometry(0.24, 0.05, 0.1), x: 0, y: 1.47, z: 0.2, color: 0xffffff }, // kerah
-    { geom: new THREE.BoxGeometry(0.58, 0.32, 0.38), x: 0, y: 0.6, z: 0, color: kit.shorts }, // celana
+    { geom: new THREE.SphereGeometry(0.16, 16, 12), x: 0, y: 1.8, z: 0, color: skin }, // kepala
+    { geom: torso, x: 0, y: 0, z: 0, color: kit.jersey }, // torso lathe
+    { geom: band, x: 0, y: 1.3, z: 0, color: 0xffffff }, // band dada
+    { geom: collar, x: 0, y: 1.47, z: 0, rx: Math.PI / 2, color: 0xffffff }, // kerah
+    { geom: shorts, x: 0, y: 0.62, z: 0, color: kit.shorts }, // celana
   ];
   for (const sx of [-0.33, 0.33]) parts.push({ geom: new THREE.SphereGeometry(0.13, 12, 10), x: sx, y: 1.44, z: 0, color: kit.jersey }); // bahu bulat
   const hairGeo = new THREE.SphereGeometry(0.168, 16, 10, 0, Math.PI * 2, 0, 1.85); // tempurung rambut
@@ -70,9 +123,12 @@ function thighGeometry(kit) {
   ]);
 }
 function shinGeometry(kit) {
+  // Sepatu: ellipsoid memanjang ke depan (ujung kaki membulat), bukan balok.
+  const shoe = new THREE.SphereGeometry(0.09, 12, 8);
+  shoe.scale(1, 0.65, 1.9);
   return mergeParts([
     { geom: new THREE.CylinderGeometry(0.08, 0.062, 0.28, 10), x: 0, y: -0.14, z: 0, color: kit.socks },
-    { geom: new THREE.BoxGeometry(0.16, 0.1, 0.3), x: 0, y: -0.26, z: 0.05, color: 0x141414 },
+    { geom: shoe, x: 0, y: -0.27, z: 0.06, color: 0x141414 },
   ]);
 }
 function upperArmGeometry(kit) {
@@ -114,7 +170,7 @@ export function createRenderer(canvas) {
   sun.shadow.camera.far = 90; sun.shadow.bias = -0.0004;
   scene.add(sun);
   scene.add(new THREE.HemisphereLight(0x9db8ff, 0x1e3a1a, 0.55));
-  const rim = new THREE.DirectionalLight(0x7fb2ff, 0.5);
+  const rim = new THREE.DirectionalLight(0x7fb2ff, 0.85);
   rim.position.set(-25, 18, -20);
   scene.add(rim);
 
@@ -186,7 +242,7 @@ export function createRenderer(canvas) {
     const g = new THREE.Group();
     // langkah menjauh dari lapangan: baris makin tinggi makin jauh (lokal z negatif)
     for (let i = 0; i < 3; i++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2 + i * 1.2, 3), concrete);
+      const step = new THREE.Mesh(roundedBoxGeometry(w, 1.2 + i * 1.2, 3, 0.3), concrete);
       step.position.set(0, (1.2 + i * 1.2) / 2, -i * 2.6);
       step.receiveShadow = true; g.add(step);
       const rowN = Math.floor(w / 1.05);
@@ -196,7 +252,7 @@ export function createRenderer(canvas) {
         crowdSpots.push({ lx, ly: 1.2 + i * 1.2 + 0.42, lz: -i * 2.6, ry, cx, cz, ph: Math.random() * 6.28, sx: 0.92 + Math.random() * 0.16, sy: 0.85 + Math.random() * 0.33, wave: Math.random() < 0.16, flag: Math.random() < 0.06 });
       }
     }
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, 0.6), concrete);
+    const wall = new THREE.Mesh(roundedBoxGeometry(w, 2.2, 0.6, 0.25), concrete);
     wall.position.set(0, 4.6, -7.6); g.add(wall);
     g.position.set(cx, 0, cz); g.rotation.y = ry;
     g.updateMatrixWorld(true);
@@ -292,7 +348,7 @@ export function createRenderer(canvas) {
   const addBoard = (x, z, ry) => {
     const t = ads[adI++ % ads.length];
     const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.4, 1.05),
+      roundedRectPlane(6.4, 1.05, 0.18),
       new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.6 }),
     );
     m.position.set(x, 0.55, z); m.rotation.y = ry;
@@ -307,7 +363,7 @@ export function createRenderer(canvas) {
   for (const [lx, lz] of [[-37, -27], [37, -27], [-37, 27], [37, 27]]) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 15, 8), new THREE.MeshStandardMaterial({ color: 0x3a4250, roughness: 0.6, metalness: 0.5 }));
     pole.position.set(lx, 7.5, lz); scene.add(pole);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.7, 0.7), new THREE.MeshStandardMaterial({ color: 0x222831, roughness: 0.5, metalness: 0.6 }));
+    const head = new THREE.Mesh(roundedBoxGeometry(3.6, 1.7, 0.7, 0.28), new THREE.MeshStandardMaterial({ color: 0x222831, roughness: 0.5, metalness: 0.6 }));
     head.position.set(lx, 15.4, lz);
     head.lookAt(0, 0, 0); head.rotateX(0.5);
     scene.add(head);
@@ -341,7 +397,7 @@ export function createRenderer(canvas) {
   scoreboard.position.set(0, 6.9, -32.6);
   scene.add(scoreboard);
   const scoreBack = new THREE.Mesh(
-    new THREE.BoxGeometry(13.8, 7.2, 0.5),
+    roundedBoxGeometry(13.8, 7.2, 0.5, 0.2),
     new THREE.MeshStandardMaterial({ color: 0x141a26, roughness: 0.6, metalness: 0.3 }),
   );
   scoreBack.position.set(0, 6.9, -33.0);
@@ -460,7 +516,7 @@ export function createRenderer(canvas) {
     numSpr.scale.set(0.66, 0.66, 1); numSpr.position.y = 2.08;
     grp.add(numSpr);
     const marker = new THREE.Mesh(
-      new THREE.ConeGeometry(0.22, 0.5, 4),
+      new THREE.ConeGeometry(0.22, 0.5, 16),
       new THREE.MeshBasicMaterial({ color: 0xffffff }),
     );
     marker.position.y = 2.5; marker.rotation.x = Math.PI; marker.visible = false;
